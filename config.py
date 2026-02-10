@@ -21,12 +21,17 @@ AUTO_ADJUST = True
 MULTI_LEVEL_INDEX = False
 DOWNLOAD_PROGRESS = False
 
-# obv settings 
+# obv settings
 DEFAULT_WINDOW_SIZE = 20  # Rolling mean window for volume
 VOLUME_THRESHOLD_MULTIPLIER = 2.0  # Volume must be > 2x average to be significant
 
+# rs settings
+DEFAULT_BENCHMARK = "^GSPC"  # S&P 500 as default benchmark
+DEFAULT_RS_MA_WINDOW = 20  # Moving average window for RS ratio
+
 # backtesting strategies
 BUY_ON_DETECTION_DAY = False # False = buy next day
+RS_BUY_ON_DETECTION_DAY = False # False = buy next day
 
 # strategy 1: holding
 HOLDING_STRATEGY = {
@@ -35,8 +40,19 @@ HOLDING_STRATEGY = {
 
 # Strategy 2: Stop Loss / Take Profit
 SL_TP_STRATEGY = {
-    "default_profit_target": 0.12, 
-    "default_stop_loss": 0.08,      
+    "default_profit_target": 0.12,
+    "default_stop_loss": 0.08,
+}
+
+# RS strategy 1: holding
+RS_HOLDING_STRATEGY = {
+    "default_hold_period": 30,
+}
+
+# RS Strategy 2: Stop Loss / Take Profit
+RS_SL_TP_STRATEGY = {
+    "default_profit_target": 0.12,
+    "default_stop_loss": 0.08,
 }
 
 
@@ -53,6 +69,22 @@ PLOT_CONFIG = {
         "distribution": "red",
         "volume": "gray",
         "obv": "orange"
+    }
+}
+
+# RS plot settings
+RS_PLOT_CONFIG = {
+    "height": 600,
+    "show_breakout": True,
+    "show_breakdown": False,
+    "save_html": True,
+    "default_filename": "rs_analysis_{ticker}.html",
+    "color_scheme": {
+        "price": "blue",
+        "rs_ratio": "purple",
+        "rs_ma": "orange",
+        "breakout": "green",
+        "breakdown": "red"
     }
 }
 
@@ -78,6 +110,13 @@ LOGGING_CONFIG = {
             "level": "DEBUG",
             "formatter": "standard",
             "filename": os.path.join(LOGS_DIR, "obv_analyzer.log"),
+            "mode": "a"
+        },
+        "file_rs": {
+            "class": "logging.FileHandler",
+            "level": "DEBUG",
+            "formatter": "standard",
+            "filename": os.path.join(LOGS_DIR, "rs_analyzer.log"),
             "mode": "a"
         }
     },
@@ -106,6 +145,15 @@ def validate_config() -> bool:
     
     if not (0 <= SL_TP_STRATEGY["default_stop_loss"] <= 1):
         errors.append("default_stop_loss must be between 0 and 1")
+
+    if DEFAULT_RS_MA_WINDOW <= 0:
+        errors.append("DEFAULT_RS_MA_WINDOW must be positive")
+
+    if not (0 <= RS_SL_TP_STRATEGY["default_profit_target"] <= 1):
+        errors.append("RS default_profit_target must be between 0 and 1")
+
+    if not (0 <= RS_SL_TP_STRATEGY["default_stop_loss"] <= 1):
+        errors.append("RS default_stop_loss must be between 0 and 1")
     
     if errors:
         print("Configuration errors:")
