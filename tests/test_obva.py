@@ -26,7 +26,7 @@ class TestTickerValidation:
     
     def test_ticker_with_special_chars(self):
         """Test tickers with valid special characters"""
-        assert validate_ticker("BRK.B") == "BRK.B"
+        assert validate_ticker("BRK-B") == "BRK-B"
         assert validate_ticker("^GSPC") == "^GSPC"
     
     def test_invalid_ticker_empty(self):
@@ -52,9 +52,9 @@ class TestStockAnalyzerOBVInit:
         """Test initialization with valid ticker"""
         analyzer = StockAnalyzerOBV("AAPL")
         assert analyzer.ticker == "AAPL"
-        assert analyzer.df_data is pl.DataFrame
-        assert analyzer.df_acc is pl.DataFrame
-        assert analyzer.df_dist is pl.DataFrame
+        assert isinstance(analyzer.df_data, pl.DataFrame)
+        assert isinstance(analyzer.df_acc, pl.DataFrame)
+        assert isinstance(analyzer.df_dist, pl.DataFrame)
     
     def test_init_lowercase_ticker(self):
         """Test ticker is converted to uppercase"""
@@ -72,8 +72,8 @@ class TestStockAnalyzerOBVInit:
         assert analyzer.hold_period is None
         assert analyzer.profit_target is None
         assert analyzer.stop_loss is None
-        assert analyzer.df_results_holding is None
-        assert analyzer.df_results_sl is None
+        assert isinstance(analyzer.df_results_holding, pl.DataFrame)
+        assert isinstance(analyzer.df_results_sl, pl.DataFrame)
 
 
 class TestDetectAcc:
@@ -122,12 +122,12 @@ class TestDetectAcc:
 
 class TestCalculatePnLHolding:
     """Tests for calc_pnl_holding method"""
-    
+
     @pytest.fixture
     def analyzer_with_data(self):
         """Create analyzer with downloaded data"""
         analyzer = StockAnalyzerOBV("AAPL")
-        analyzer.detect_acc(period="1mo", window_size=5)
+        analyzer.detect_acc(period="3mo", window_size=5)
         return analyzer
     
     def test_calc_pnl_holding_without_data(self):
@@ -166,12 +166,12 @@ class TestCalculatePnLHolding:
 
 class TestCalculatePnLSL:
     """Tests for calc_pnl_sl method"""
-    
+
     @pytest.fixture
     def analyzer_with_data(self):
         """Create analyzer with downloaded data"""
         analyzer = StockAnalyzerOBV("AAPL")
-        analyzer.detect_acc(period="1mo", window_size=5)
+        analyzer.detect_acc(period="3mo", window_size=5)
         return analyzer
     
     def test_calc_pnl_sl_without_data(self):

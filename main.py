@@ -78,7 +78,7 @@ def main(TICKER : None | str):
             analyzer.calc_pnl_holding(
                 hold_period=HOLD_PERIOD,
                 bool_detect_buy=BUY_ON_DETECTION,
-                save_results=SAVE_RESULTS
+                save_result=SAVE_RESULTS
             )
             analyzer.summary_holding()
             
@@ -88,7 +88,7 @@ def main(TICKER : None | str):
                 profit_target=PROFIT_TARGET,
                 stop_loss=STOP_LOSS,
                 bool_detect_buy=BUY_ON_DETECTION,
-                save_results=SAVE_RESULTS
+                save_result=SAVE_RESULTS
             )
             analyzer.summary_sl()
 

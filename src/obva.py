@@ -37,29 +37,32 @@ class StockAnalyzerOBV:
         self.stop_loss: float | None = None
 
         logger.info(f"Initialized StockAnalyzerOBV for ticker: {self.ticker}")
-    
+
     @log_execution_time
     @log_method_call
     def detect_acc(self, period : str = DEFAULT_PERIOD, window_size : int = DEFAULT_WINDOW_SIZE, volume_threshold_multiplier : float = VOLUME_THRESHOLD_MULTIPLIER) -> None:
         """
         Download data from ticker and calculate different indicators, specifically accumulation and distribution
-        
+
         Args:
             period (str): period time for stock data (e.g., '1y', '6mo').
             window_size (int): windows size for calculating the rolling mean
         Returns:
             None
         """
+        if window_size <= 0:
+            raise ValueError("window_size must be positive")
+
         try:
 
             data = yf.download(
-                self.ticker, period=period, multi_level_index=MULTI_LEVEL_INDEX, 
+                self.ticker, period=period, multi_level_index=MULTI_LEVEL_INDEX,
                 auto_adjust = AUTO_ADJUST, progress=DOWNLOAD_PROGRESS
             ).reset_index()
 
             if data.empty:
                 raise ValueError(f"No data available for ticker: {self.ticker}")
-            
+
             logger.debug(f"Downloaded {len(data)} rows of data")
 
             data=pl.DataFrame(data)
@@ -88,6 +91,15 @@ class StockAnalyzerOBV:
                 (pl.col("OBV") <= pl.col("OBV").shift(1)).alias("obv_not_up")
             ])
 
+            # Fix #5: fill_null BEFORE computing accumulation/distribution
+            data = data.with_columns(
+                pl.col('volume_up').fill_null(False),
+                pl.col('price_up').fill_null(False),
+                pl.col('obv_up').fill_null(False),
+                pl.col('price_down').fill_null(False),
+                pl.col('obv_not_up').fill_null(False),
+            )
+
             data = data.with_columns(
                 pl.when(pl.col("price_up") & pl.col("volume_up") & pl.col("obv_up"))
                 .then(1)
@@ -102,25 +114,18 @@ class StockAnalyzerOBV:
                 .alias("distribution")
             )
 
-            data = data.with_columns(
-                pl.col('volume_up').fill_null(False),
-                pl.col('price_up').fill_null(False),
-                pl.col('obv_up').fill_null(False),
-                pl.col('price_down').fill_null(False),
-                pl.col('obv_not_up').fill_null(False),
-            )
-
             self.df_data = data
             self.df_acc = self.df_data.filter((pl.col('accumulation') == 1))
             self.df_dist =  self.df_data.filter((pl.col('distribution') == 1))
 
             logger.info(f"Detected {self.df_acc.height} accumulation days and {self.df_dist.height} distribution days")
-        
+
         except Exception as e:
             logger.error(f"Error in detect_acc for {self.ticker}: {str(e)}", exc_info=True)
+            raise
 
         return None
-    
+
     def _create_figure(self, acc_show : bool, dist_show : bool) -> go.Figure:
 
         colors = PLOT_CONFIG["color_scheme"]
@@ -136,7 +141,7 @@ class StockAnalyzerOBV:
         # First subplot -> Price and Accumulation
         fig.add_trace(
             go.Scatter(
-                x=self.df_data['Date'], y=self.df_data['Close'], 
+                x=self.df_data['Date'], y=self.df_data['Close'],
                 mode='lines', name='Close Price',
                 line=dict(color=colors["price"])
             ), row=1, col=1
@@ -145,7 +150,7 @@ class StockAnalyzerOBV:
         if acc_show:
             fig.add_trace(
                 go.Scatter(
-                    x=self.df_acc['Date'], 
+                    x=self.df_acc['Date'],
                     y=self.df_acc['Close'],
                     mode='markers', name='Accumulation',
                     marker=dict(color=colors["accumulation"], symbol='triangle-up', size=10)
@@ -155,7 +160,7 @@ class StockAnalyzerOBV:
         if dist_show:
             fig.add_trace(
                 go.Scatter(
-                    x=self.df_dist['Date'], 
+                    x=self.df_dist['Date'],
                     y=self.df_dist['Close'],
                     mode='markers', name='Distribution',
                     marker=dict(color=colors["distribution"], symbol='triangle-down', size=10)
@@ -165,14 +170,14 @@ class StockAnalyzerOBV:
         # Second subplot -> Volume (bars) and OBV (line)
         fig.add_trace(
             go.Bar(
-                x=self.df_data['Date'], y=self.df_data['Volume'], 
+                x=self.df_data['Date'], y=self.df_data['Volume'],
                 name='Volumen', marker_color=colors["volume"]
             ), row=2, col=1
         )
 
         fig.add_trace(
             go.Scatter(
-                x=self.df_data['Date'], y=self.df_data['OBV'], 
+                x=self.df_data['Date'], y=self.df_data['OBV'],
                 mode='lines', name='OBV',
                 line=dict(color=colors["obv"])
             ), row=2, col=1, secondary_y=True
@@ -190,7 +195,7 @@ class StockAnalyzerOBV:
         fig.update_xaxes(title_text="Date", row=2, col=1)
         fig.update_xaxes(showgrid=True)
         fig.update_yaxes(showgrid=True)
-        
+
         return fig
 
     @log_method_call
@@ -200,13 +205,13 @@ class StockAnalyzerOBV:
             ) -> None:
         """
         Plot price and accumulation, and plot volume and OBV. Write a html with both plots in one.
-        
+
         Args:
             acc_show (bool): boolean to show accumulation or not at the plot
             dist_show (bool): boolean to show distribution or not at the plot
             save_html (bool): boolean to save the plot in a html or not
             filename (str): filename of HTML to save
-        
+
         Returns:
             None
         """
@@ -227,19 +232,23 @@ class StockAnalyzerOBV:
             logger.info(f"Plot saved to {output_path}")
 
         return None
-    
+
     def _validate_strategy_requirements(self) -> None:
         """Validate that detect_acc() has been run before calculating PnL"""
         if self.df_data is None or self.df_data.is_empty():
             raise ValueError("No data available. Run detect_acc() first.")
-        
+
         if self.df_acc is None or self.df_acc.is_empty():
             raise ValueError("No accumulation signals detected.")
-    
+
+    def _build_date_index_map(self, df_dict: list[dict]) -> dict:
+        """Build a date-to-index mapping for O(1) lookups"""
+        return {d['Date']: i for i, d in enumerate(df_dict)}
+
     @log_execution_time
     @log_method_call
     def calc_pnl_holding(
-            self, hold_period: int, bool_detect_buy : bool = BUY_ON_DETECTION_DAY, save_results : bool = True,
+            self, hold_period: int, bool_detect_buy : bool = BUY_ON_DETECTION_DAY, save_result : bool = True,
             output_dir : str = RESULTS_DIR, filename_prefix : str = 'results_holding'
             ) -> None:
         """
@@ -253,39 +262,48 @@ class StockAnalyzerOBV:
         Returns:
             None
         """
-        self._validate_strategy_requirements()
-        
         if hold_period <= 0:
             raise ValueError("hold_period must be positive")
 
+        self._validate_strategy_requirements()
+
         self.hold_period = hold_period
         df_dict = self.df_data.to_dicts()
-        
+        date_index_map = self._build_date_index_map(df_dict)
+
         # Strategy 1: Hold time
         pnl_holding = []
-        
+        last_sell_index = -1
+
         for row in self.df_acc.to_dicts():
             date_detection = row['Date']
-            
+
             # find start index, date and price
-            index_entry = next((i for i, d in enumerate(df_dict) if d['Date'] == date_detection), -1) + int(not bool_detect_buy)
+            index_entry = date_index_map.get(date_detection, -1) + int(not bool_detect_buy)
 
             if index_entry >= len(df_dict):
                 print("Accumulation detected for tomorrow, not shown today")
                 continue
 
+            # Skip if overlapping with previous trade
+            if index_entry <= last_sell_index:
+                continue
+
             date_buy = df_dict[index_entry]['Date']
-            price_buy = df_dict[index_entry]['Close'] 
+            price_buy = df_dict[index_entry]['Close']
 
             # find end index, date and price
-            index_sell = index_entry + hold_period  
+            index_sell = index_entry + hold_period
             if 0 <= index_sell < len(df_dict):
                 date_sell = df_dict[index_sell]['Date']
-                price_sell = df_dict[index_sell]['Close']   
+                price_sell = df_dict[index_sell]['Close']
 
             else:
-                date_sell = df_dict[len(df_dict)-1]['Date']
-                price_sell = df_dict[len(df_dict)-1]['Close']
+                index_sell = len(df_dict) - 1
+                date_sell = df_dict[index_sell]['Date']
+                price_sell = df_dict[index_sell]['Close']
+
+            last_sell_index = index_sell
 
             pnl_pu = (price_sell - price_buy)
             rate_return = pnl_pu / price_buy * 100
@@ -297,22 +315,22 @@ class StockAnalyzerOBV:
                 'PnL_pu': pnl_pu,
                 'rate_return': rate_return
             })
-                
+
         self.df_results_holding = pl.DataFrame(pnl_holding)
 
-        if save_results:
+        if save_result:
             output_path = Path(output_dir)
             output_path.mkdir(exist_ok=True)
             filename = os.path.join(output_path, f'{filename_prefix}_{self.ticker}.xlsx')
             self.df_results_holding.write_excel(filename)
             logger.info(f"Holding strategy results saved to {output_path}")
-        
+
         return None
-    
+
     @log_execution_time
     @log_method_call
     def calc_pnl_sl(
-            self, profit_target: float, stop_loss: float, bool_detect_buy : bool = BUY_ON_DETECTION_DAY, save_results : bool = True,
+            self, profit_target: float, stop_loss: float, bool_detect_buy : bool = BUY_ON_DETECTION_DAY, save_result : bool = True,
             output_dir : str = RESULTS_DIR, filename_prefix : str = 'results_stop_loss'
             ) -> None:
         """
@@ -326,81 +344,122 @@ class StockAnalyzerOBV:
         Returns:
             None
         """
-        self._validate_strategy_requirements()
+        if not (0 < profit_target <= 1):
+            raise ValueError("profit_target must be between 0 and 1 (exclusive of 0)")
 
-        if stop_loss < 0:
-            raise ValueError("Stop loss value must be 0 or positive, negative value added on code.")
+        if not (0 < stop_loss <= 1):
+            raise ValueError("stop_loss must be between 0 and 1 (exclusive of 0)")
+
+        self._validate_strategy_requirements()
 
         self.profit_target = profit_target
         self.stop_loss = stop_loss
         df_dict = self.df_data.to_dicts()
+        date_index_map = self._build_date_index_map(df_dict)
         pnl_sl= []
-        
+        last_sell_index = -1
+
         for row in self.df_acc.to_dicts():
             date_detection = row['Date']
-            
+
             # find start index, date and price
-            index_entry = next((i for i, d in enumerate(df_dict) if d['Date'] == date_detection), -1) + int(not bool_detect_buy)
-            
+            index_entry = date_index_map.get(date_detection, -1) + int(not bool_detect_buy)
+
             if index_entry >= len(df_dict):
                 print("Accumulation detected for tomorrow, not shown today")
                 continue
 
+            # Skip if overlapping with previous trade
+            if index_entry <= last_sell_index:
+                continue
+
             date_buy = df_dict[index_entry]['Date']
-            price_buy = df_dict[index_entry]['Close'] 
+            price_buy = df_dict[index_entry]['Close']
 
 
             for i in range(index_entry + 1, len(df_dict)):
                 price_i = df_dict[i]['Close']
-                day_sell = df_dict[i]['Date']
-                
+                date_sell = df_dict[i]['Date']
+
                 pnl_pu = (price_i - price_buy)
                 rate_return = pnl_pu / price_buy * 100
                 reason = None
-                
+
                 if rate_return/100 >= profit_target:
                     reason = 'Take Profit'
                 elif rate_return/100 <= -stop_loss:
                     reason = 'Stop Loss'
-                
+
                 if reason is not None:
+                    last_sell_index = i
                     pnl_sl.append({
                         'date_entry': date_buy,
                         'price_buy': price_buy,
-                        'day_sell': day_sell,
+                        'date_sell': date_sell,
                         'price_sell': price_i,
                         'reason': reason,
                         'PnL_pu': pnl_pu,
                         'rate_return': rate_return
                     })
                     break
-                    
+
                 # If we arrive to the end of data
                 if i == len(df_dict) - 1:
+                    last_sell_index = i
                     pnl_pu = (price_i - price_buy)
-                    rate_return = (price_i - price_buy) / price_buy
+                    rate_return = pnl_pu / price_buy * 100
                     pnl_sl.append({
                         'date_entry': date_buy,
                         'price_buy': price_buy,
-                        'day_sell': day_sell,
+                        'date_sell': date_sell,
                         'price_sell': price_i,
                         'reason': 'End of data',
                         'PnL_pu': pnl_pu,
                         'rate_return': rate_return
                     })
 
-            
+
         self.df_results_sl = pl.DataFrame(pnl_sl)
 
-        if save_results:
+        if save_result:
             output_path = Path(output_dir)
             output_path.mkdir(exist_ok=True)
             filename = os.path.join(output_path, f'{filename_prefix}_{self.ticker}.xlsx')
             self.df_results_sl.write_excel(filename)
             logger.info(f"Stop Loss strategy results saved to {output_path}")
-        
+
         return None
-    
+
+    def _compute_summary_metrics(self, df: pl.DataFrame) -> dict:
+        """Compute common summary metrics for a results DataFrame"""
+        returns = df['rate_return']
+        total_trades = df.height
+        wins = df.filter(pl.col('rate_return') > 0).height
+        win_rate = (wins / total_trades * 100) if total_trades > 0 else 0.0
+        mean_pnl = df['PnL_pu'].mean()
+        mean_rr = returns.mean()
+        median_rr = returns.median()
+        total_cumulative_return = returns.sum()
+
+        # Max drawdown across trades (worst single trade return)
+        max_drawdown = returns.min()
+
+        # Sharpe-like ratio: mean / std
+        std_rr = returns.std()
+        sharpe = (mean_rr / std_rr) if std_rr and std_rr > 0 else 0.0
+
+        return {
+            'total_trades': total_trades,
+            'wins': wins,
+            'win_rate': win_rate,
+            'mean_pnl': mean_pnl,
+            'mean_rr': mean_rr,
+            'median_rr': median_rr,
+            'total_cumulative_return': total_cumulative_return,
+            'max_drawdown': max_drawdown,
+            'sharpe': sharpe,
+        }
+
     def summary_holding(self) -> None:
         """
         Summary of strategy holding time, it is required to have executed calc_pnl_holding() function before
@@ -411,19 +470,24 @@ class StockAnalyzerOBV:
             return None
 
         df_aux = self.df_results_holding
-        print(f"Strategy 1: holding {self.hold_period} days for {self.ticker}")
-        mean_pnl_pu = df_aux['PnL_pu'].mean()
-        mean_rr = df_aux['rate_return'].mean()
-        success = df_aux.filter(pl.col('rate_return') > 0).height
-        print(f"Mean PnL per unit: {mean_pnl_pu:.2f}")
-        print(f"Mean rate of return: {mean_rr:.2f}")
-        print(f"Number of successes: {success} de {df_aux.height}")
+        m = self._compute_summary_metrics(df_aux)
+
+        print(f"====== STRATEGY 1: HOLDING {self.hold_period} DAYS FOR {self.ticker} ======")
+        print(f"Total Trades: {m['total_trades']}")
+        print(f"Win Rate: {m['win_rate']:.2f}%")
+        print(f"Mean PnL per unit: {m['mean_pnl']:.2f}")
+        print(f"Mean Rate of Return: {m['mean_rr']:.2f}%")
+        print(f"Median Rate of Return: {m['median_rr']:.2f}%")
+        print(f"Total Cumulative Return: {m['total_cumulative_return']:.2f}%")
+        print(f"Max Drawdown: {m['max_drawdown']:.2f}%")
+        print(f"Sharpe-like Ratio: {m['sharpe']:.2f}")
+        print(f"Number of Successes: {m['wins']} of {m['total_trades']}")
         print("Details:")
         with pl.Config(tbl_rows=df_aux.height+1):
             print(df_aux)
 
         logger.info(f"Holding strategy summary calculated")
-        
+
         return None
 
     def summary_sl(self) -> None:
@@ -434,18 +498,37 @@ class StockAnalyzerOBV:
             logger.warning("No stop loss strategy results available")
             print("No stop loss strategy results. Run calc_pnl_sl() first.")
             return None
-    
+
         df_aux = self.df_results_sl
-        print(f"Strategy 2: profit target {self.profit_target:.2%}, stop loss {self.stop_loss:.2%} for {self.ticker}")
-        mean_pnl_pu = df_aux['PnL_pu'].mean()
-        mean_rr = df_aux['rate_return'].mean()
+        m = self._compute_summary_metrics(df_aux)
         tp_count = df_aux.filter(pl.col('reason') == 'Take Profit').height
         sl_count = df_aux.filter(pl.col('reason') == 'Stop Loss').height
+        eod_count = df_aux.filter(pl.col('reason') == 'End of data').height
 
-        print(f"Mean PnL per unit: {mean_pnl_pu:.2f}")
-        print(f"Mean rate of return: {mean_rr:.2f}")
-        print(f"Operations 'Take Profit' ({self.profit_target:.2%}%): {tp_count}")
-        print(f"Operations 'Stop Loss' ({self.stop_loss:.2%}%): {sl_count}")
+        # Average holding period
+        if 'date_entry' in df_aux.columns and 'date_sell' in df_aux.columns:
+            holding_days = df_aux.with_columns(
+                (pl.col('date_sell').cast(pl.Date) - pl.col('date_entry').cast(pl.Date)).dt.total_days().alias('hold_days')
+            )['hold_days']
+            avg_hold = holding_days.mean()
+        else:
+            avg_hold = None
+
+        print(f"====== STRATEGY 2: PT {self.profit_target:.2%} / SL {self.stop_loss:.2%} FOR {self.ticker} ======")
+        print(f"Total Trades: {m['total_trades']}")
+        print(f"Win Rate: {m['win_rate']:.2f}%")
+        print(f"Mean PnL per unit: {m['mean_pnl']:.2f}")
+        print(f"Mean Rate of Return: {m['mean_rr']:.2f}%")
+        print(f"Median Rate of Return: {m['median_rr']:.2f}%")
+        print(f"Total Cumulative Return: {m['total_cumulative_return']:.2f}%")
+        print(f"Max Drawdown: {m['max_drawdown']:.2f}%")
+        print(f"Sharpe-like Ratio: {m['sharpe']:.2f}")
+        if avg_hold is not None:
+            print(f"Average Holding Period: {avg_hold:.1f} days")
+        print(f"Take Profit: {tp_count}")
+        print(f"Stop Loss: {sl_count}")
+        if eod_count > 0:
+            print(f"End of Data: {eod_count}")
         print("Details:")
         with pl.Config(tbl_rows=df_aux.height+1):
             print(df_aux)

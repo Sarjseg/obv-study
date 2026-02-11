@@ -1,6 +1,6 @@
 # OBV Study
 
-![Python](https://img.shields.io/badge/python-3.8+-blue.svg)
+![Python](https://img.shields.io/badge/python-3.11+-blue.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 ![Tests](https://img.shields.io/badge/tests-passing-brightgreen.svg)
 
@@ -19,6 +19,9 @@ This tool analyzes stock price movements and volume data to identify potential t
 - **OBV-based accumulation/distribution detection**
 - **Interactive visualizations** with Plotly
 - **Two backtesting strategies** with customizable parameters
+- **Overlapping trade prevention** — signals that arrive while a previous position is still open are skipped, avoiding inflated trade counts and unrealistic capital requirements
+- **Richer summary metrics** — win rate, cumulative return, max drawdown, Sharpe-like ratio, median return, and average holding period (SL strategy)
+- **Input validation** for strategy parameters (hold period, profit target, stop loss, window size)
 - **Command-line interface** for easy execution
 - **Detailed logging** for debugging and analysis
 
@@ -52,11 +55,11 @@ python main_cli.py MSFT --period 2y --hold-period 10
 # Run only holding strategy
 python main_cli.py TSLA --strategy holding
 
-# Run only stop-loss strategy  
+# Run only stop-loss strategy
 python main_cli.py GOOGL --strategy sl --profit-target 0.08 --stop-loss 0.04
 
 # Run custom analysis with no plot
-python main_cli.py AAPL--period 2y --hold-period 45 --no-plot
+python main_cli.py AAPL --period 2y --hold-period 45 --no-plot
 ```
 
 ## Configuration
@@ -68,18 +71,18 @@ Edit `config.py` to customize default parameters. Some of them are:
 DEFAULT_PERIOD = "1y"
 DOWNLOAD_PROGRESS = False
 
-# OBV settings 
+# OBV settings
 DEFAULT_WINDOW_SIZE = 20
-VOLUME_THRESHOLD_MULTIPLIER = 2.0 
+VOLUME_THRESHOLD_MULTIPLIER = 2.0
 
 # Strategy parameters
 HOLDING_STRATEGY = {
-    "default_hold_period": 20
+    "default_hold_period": 30
 }
 
 SL_TP_STRATEGY = {
-    "default_profit_target": 0.12,  
-    "default_stop_loss": 0.08       
+    "default_profit_target": 0.12,
+    "default_stop_loss": 0.08
 }
 ```
 
@@ -106,6 +109,22 @@ analyzer.summary_holding()
 analyzer.summary_sl()
 ```
 
+## Summary Metrics
+
+Both strategies produce detailed summaries with the following metrics:
+
+| Metric | Description |
+|--------|-------------|
+| **Total Trades** | Number of trades executed (after filtering overlapping signals) |
+| **Win Rate** | Percentage of trades with positive return |
+| **Mean PnL per unit** | Average profit/loss per share |
+| **Mean Rate of Return** | Average percentage return across trades |
+| **Median Rate of Return** | Median return (more robust to outliers than mean) |
+| **Total Cumulative Return** | Sum of all trade returns |
+| **Max Drawdown** | Worst single-trade return |
+| **Sharpe-like Ratio** | Mean return divided by standard deviation of returns |
+| **Average Holding Period** | Mean days held per trade (SL strategy only) |
+
 ## Understanding OBV, Accumulation and Distribution
 
 **On-Balance Volume (OBV)** is a momentum indicator that uses volume flow to predict changes in stock price:
@@ -119,7 +138,7 @@ Detected when:
 - Volume is above 2x average
 - OBV is increasing
 
-### Distribution Signal  
+### Distribution Signal
 Detected when:
 - Price is falling
 - Volume is above 2x average
@@ -128,7 +147,7 @@ Detected when:
 ## CLI Options
 
 ```bash
-python main.py TICKER [options]
+python main_cli.py TICKER [options]
 
 Required:
   TICKER                Stock ticker symbol
@@ -136,8 +155,9 @@ Required:
 Optional:
   -p, --period         Time period (1d, 1mo, 1y, 2y, etc.) [default: 1y]
   -w, --window         Window size for rolling mean [default: 20]
+  --volume-threshold   Volume threshold multiplier [default: 2.0]
   -s, --strategy       Strategy to run: holding, sl, both [default: both]
-  --hold-period        Days to hold position [default: 20]
+  --hold-period        Days to hold position [default: 30]
   --profit-target      Profit target as decimal [default: 0.12]
   --stop-loss          Stop loss as decimal [default: 0.08]
   --buy-on-detection   Buy on detection day (default: False)
