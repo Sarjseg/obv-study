@@ -15,8 +15,8 @@ config_path = str(Path(__file__).parent.parent)
 sys.path.append(config_path)
 from config import (
     DEFAULT_PERIOD, DEFAULT_WINDOW_SIZE, VOLUME_THRESHOLD_MULTIPLIER,
-    PLOT_CONFIG, AUTO_ADJUST, MULTI_LEVEL_INDEX, DOWNLOAD_PROGRESS,
-    BUY_ON_DETECTION_DAY, RESULTS_DIR
+    TREND_MA_WINDOW, PLOT_CONFIG, AUTO_ADJUST, MULTI_LEVEL_INDEX,
+    DOWNLOAD_PROGRESS, BUY_ON_DETECTION_DAY, RESULTS_DIR
 )
 from src.utils import get_logger, log_execution_time, log_method_call
 
@@ -40,7 +40,7 @@ class StockAnalyzerOBV:
 
     @log_execution_time
     @log_method_call
-    def detect_acc(self, period : str = DEFAULT_PERIOD, window_size : int = DEFAULT_WINDOW_SIZE, volume_threshold_multiplier : float = VOLUME_THRESHOLD_MULTIPLIER) -> None:
+    def detect_acc(self, period : str = DEFAULT_PERIOD, window_size : int = DEFAULT_WINDOW_SIZE, volume_threshold_multiplier : float = VOLUME_THRESHOLD_MULTIPLIER, trend_ma_window : int = TREND_MA_WINDOW) -> None:
         """
         Download data from ticker and calculate different indicators, specifically accumulation and distribution
 
@@ -114,6 +114,10 @@ class StockAnalyzerOBV:
                 .alias("distribution")
             )
 
+            data = data.with_columns(
+                pl.col("Close").rolling_mean(window_size=trend_ma_window).alias("trend_ma")
+            )
+
             self.df_data = data
             self.df_acc = self.df_data.filter((pl.col('accumulation') == 1))
             self.df_dist =  self.df_data.filter((pl.col('distribution') == 1))
@@ -146,6 +150,15 @@ class StockAnalyzerOBV:
                 line=dict(color=colors["price"])
             ), row=1, col=1
         )
+
+        if "trend_ma" in self.df_data.columns:
+            fig.add_trace(
+                go.Scatter(
+                    x=self.df_data['Date'], y=self.df_data['trend_ma'],
+                    mode='lines', name=f'SMA {TREND_MA_WINDOW}',
+                    line=dict(color=colors["trend_ma"], dash='dash', width=1.5)
+                ), row=1, col=1
+            )
 
         if acc_show:
             fig.add_trace(
@@ -273,7 +286,7 @@ class StockAnalyzerOBV:
 
         # Strategy 1: Hold time
         pnl_holding = []
-        last_sell_index = -1
+        # last_sell_index = -1
 
         for row in self.df_acc.to_dicts():
             date_detection = row['Date']
@@ -285,9 +298,9 @@ class StockAnalyzerOBV:
                 print("Accumulation detected for tomorrow, not shown today")
                 continue
 
-            # Skip if overlapping with previous trade
-            if index_entry <= last_sell_index:
-                continue
+            # # Skip if overlapping with previous trade
+            # if index_entry <= last_sell_index:
+            #     continue
 
             date_buy = df_dict[index_entry]['Date']
             price_buy = df_dict[index_entry]['Close']
@@ -303,7 +316,7 @@ class StockAnalyzerOBV:
                 date_sell = df_dict[index_sell]['Date']
                 price_sell = df_dict[index_sell]['Close']
 
-            last_sell_index = index_sell
+            # last_sell_index = index_sell
 
             pnl_pu = (price_sell - price_buy)
             rate_return = pnl_pu / price_buy * 100
@@ -357,7 +370,7 @@ class StockAnalyzerOBV:
         df_dict = self.df_data.to_dicts()
         date_index_map = self._build_date_index_map(df_dict)
         pnl_sl= []
-        last_sell_index = -1
+        # last_sell_index = -1
 
         for row in self.df_acc.to_dicts():
             date_detection = row['Date']
@@ -369,9 +382,9 @@ class StockAnalyzerOBV:
                 print("Accumulation detected for tomorrow, not shown today")
                 continue
 
-            # Skip if overlapping with previous trade
-            if index_entry <= last_sell_index:
-                continue
+            # # Skip if overlapping with previous trade
+            # if index_entry <= last_sell_index:
+            #     continue
 
             date_buy = df_dict[index_entry]['Date']
             price_buy = df_dict[index_entry]['Close']
@@ -391,7 +404,7 @@ class StockAnalyzerOBV:
                     reason = 'Stop Loss'
 
                 if reason is not None:
-                    last_sell_index = i
+                    # last_sell_index = i
                     pnl_sl.append({
                         'date_entry': date_buy,
                         'price_buy': price_buy,
@@ -405,7 +418,7 @@ class StockAnalyzerOBV:
 
                 # If we arrive to the end of data
                 if i == len(df_dict) - 1:
-                    last_sell_index = i
+                    # last_sell_index = i
                     pnl_pu = (price_i - price_buy)
                     rate_return = pnl_pu / price_buy * 100
                     pnl_sl.append({
@@ -486,7 +499,7 @@ class StockAnalyzerOBV:
         with pl.Config(tbl_rows=df_aux.height+1):
             print(df_aux)
 
-        logger.info(f"Holding strategy summary calculated")
+        logger.info("Holding strategy summary calculated")
 
         return None
 
@@ -532,6 +545,6 @@ class StockAnalyzerOBV:
         print("Details:")
         with pl.Config(tbl_rows=df_aux.height+1):
             print(df_aux)
-        logger.info(f"Stop loss strategy summary calculated")
+        logger.info("Stop loss strategy summary calculated")
 
         return None

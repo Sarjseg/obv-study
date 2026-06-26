@@ -1,6 +1,0 @@
-yfinance>=0.2.28
-polars>=0.19.0
-plotly>=5.17.0
-openpyxl>=3.1.2
-xlsxwriter>=3.1.9
-pyarrow>=21.0.0

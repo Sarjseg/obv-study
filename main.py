@@ -2,7 +2,6 @@
 Simple script to run OBV Study
 """
 
-import sys
 # # Add src to path in case it is not in main folder
 # from pathlib import Path
 # sys.path.append(str(Path(__file__).parent))

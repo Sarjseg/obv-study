@@ -127,7 +127,7 @@ class TestCalculatePnLHolding:
     def analyzer_with_data(self):
         """Create analyzer with downloaded data"""
         analyzer = StockAnalyzerOBV("AAPL")
-        analyzer.detect_acc(period="3mo", window_size=5)
+        analyzer.detect_acc(period="3mo", window_size=5, volume_threshold_multiplier=1.0)
         return analyzer
     
     def test_calc_pnl_holding_without_data(self):
@@ -171,7 +171,7 @@ class TestCalculatePnLSL:
     def analyzer_with_data(self):
         """Create analyzer with downloaded data"""
         analyzer = StockAnalyzerOBV("AAPL")
-        analyzer.detect_acc(period="3mo", window_size=5)
+        analyzer.detect_acc(period="3mo", window_size=5, volume_threshold_multiplier=1.0)
         return analyzer
     
     def test_calc_pnl_sl_without_data(self):
@@ -231,7 +231,7 @@ class TestSummaryMethods:
     def analyzer_with_results(self):
         """Create analyzer with calculated results"""
         analyzer = StockAnalyzerOBV("AAPL")
-        analyzer.detect_acc(period="2mo", window_size=5)
+        analyzer.detect_acc(period="2mo", window_size=5, volume_threshold_multiplier=1.0)
         analyzer.calc_pnl_holding(hold_period=5, save_result=False)
         analyzer.calc_pnl_sl(profit_target=0.05, stop_loss=0.03, save_result=False)
         return analyzer

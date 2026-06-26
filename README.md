@@ -1,6 +1,6 @@
 # OBV Study
 
-![Python](https://img.shields.io/badge/python-3.11+-blue.svg)
+![Python](https://img.shields.io/badge/python-3.12+-blue.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 ![Tests](https://img.shields.io/badge/tests-passing-brightgreen.svg)
 
@@ -27,39 +27,46 @@ This tool analyzes stock price movements and volume data to identify potential t
 
 ## Quick Start
 
+This project uses [uv](https://docs.astral.sh/uv/) for environment and dependency management.
+
 ### Installation
 
-#### 1. Clone repo
 ```bash
 git clone https://github.com/Sarjseg/obv-study.git
 cd obv-study
+uv sync
 ```
 
-##### 2. Create virtual env and install dependencies
-**Windows:**
-Run prepare_env.bat
-**Linux:**
-Run prepare_env.sh
+`uv sync` creates a local `.venv/` and installs everything pinned in `pyproject.toml` / `uv.lock`.
 
 ### Basic Usage with CLI
 
-Run activate_env.bat or prepare_env.sh depending on os to open terminal with environment activated, then
+Prefix commands with `uv run` — no manual environment activation needed:
 
 ```bash
 # Analyze a stock with default parameters
-python main_cli.py AAPL
+uv run python main_cli.py AAPL
 
 # Custom analysis
-python main_cli.py MSFT --period 2y --hold-period 10
+uv run python main_cli.py MSFT --period 2y --hold-period 10
 
 # Run only holding strategy
-python main_cli.py TSLA --strategy holding
+uv run python main_cli.py TSLA --strategy holding
 
 # Run only stop-loss strategy
-python main_cli.py GOOGL --strategy sl --profit-target 0.08 --stop-loss 0.04
+uv run python main_cli.py GOOGL --strategy sl --profit-target 0.08 --stop-loss 0.04
 
-# Run custom analysis with no plot
-python main_cli.py AAPL --period 2y --hold-period 45 --no-plot
+# Custom analysis with no plot
+uv run python main_cli.py AAPL --period 2y --hold-period 45 --no-plot
+```
+
+### Ticker screening (notebook)
+
+`notebooks/notebook_ticker_search.ipynb` screens a watchlist for recent OBV accumulation
+using `src/screener.py` (`screen_obv`). Launch JupyterLab with:
+
+```bash
+uv run jupyter lab
 ```
 
 ## Configuration
@@ -147,7 +154,7 @@ Detected when:
 ## CLI Options
 
 ```bash
-python main_cli.py TICKER [options]
+uv run python main_cli.py TICKER [options]
 
 Required:
   TICKER                Stock ticker symbol
