@@ -13,12 +13,12 @@ import os
 import sys
 config_path = str(Path(__file__).parent.parent)
 sys.path.append(config_path)
-from config import (
+from config import (  # noqa: E402
     DEFAULT_PERIOD, DEFAULT_WINDOW_SIZE, VOLUME_THRESHOLD_MULTIPLIER,
     TREND_MA_WINDOW, PLOT_CONFIG, AUTO_ADJUST, MULTI_LEVEL_INDEX,
     DOWNLOAD_PROGRESS, BUY_ON_DETECTION_DAY, RESULTS_DIR
 )
-from src.utils import get_logger, log_execution_time, log_method_call
+from src.utils import get_logger, log_execution_time, log_method_call  # noqa: E402
 
 logger = get_logger(__name__)
 

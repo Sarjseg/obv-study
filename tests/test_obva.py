@@ -18,12 +18,14 @@ from src.utils import validate_ticker
 class TestTickerValidation:
     """Tests for ticker validation"""
     
+    @pytest.mark.network
     def test_valid_ticker(self):
         """Test valid ticker symbols"""
         assert validate_ticker("AAPL") == "AAPL"
         assert validate_ticker("msft") == "MSFT"
         assert validate_ticker("  tsla  ") == "TSLA"
     
+    @pytest.mark.network
     def test_ticker_with_special_chars(self):
         """Test tickers with valid special characters"""
         assert validate_ticker("BRK-B") == "BRK-B"
@@ -92,12 +94,14 @@ class TestDetectAcc:
         with pytest.raises(ValueError, match="window_size must be positive"):
             analyzer.detect_acc(window_size=-1)
     
+    @pytest.mark.network
     def test_detect_acc_invalid_ticker(self):
         """Test detect_acc with invalid ticker"""
         analyzer = StockAnalyzerOBV("INVALID_TICKER_XYZ123")
         with pytest.raises(Exception):
             analyzer.detect_acc(period="1mo")
     
+    @pytest.mark.network
     def test_detect_acc_creates_dataframes(self, analyzer):
         """Test that detect_acc creates the required DataFrames"""
         analyzer.detect_acc(period="1mo", window_size=5)
@@ -107,6 +111,7 @@ class TestDetectAcc:
         assert analyzer.df_acc is not None
         assert analyzer.df_dist is not None
     
+    @pytest.mark.network
     def test_detect_acc_columns_exist(self, analyzer):
         """Test that required columns exist after detect_acc"""
         analyzer.detect_acc(period="1mo", window_size=5)
@@ -136,6 +141,7 @@ class TestCalculatePnLHolding:
         with pytest.raises(ValueError, match="Run detect_acc"):
             analyzer.calc_pnl_holding(hold_period=5)
     
+    @pytest.mark.network
     def test_calc_pnl_holding_invalid_period(self, analyzer_with_data):
         """Test calc_pnl_holding with invalid hold period"""
         with pytest.raises(ValueError, match="hold_period must be positive"):
@@ -144,6 +150,7 @@ class TestCalculatePnLHolding:
         with pytest.raises(ValueError, match="hold_period must be positive"):
             analyzer_with_data.calc_pnl_holding(hold_period=-5)
     
+    @pytest.mark.network
     def test_calc_pnl_holding_creates_results(self, analyzer_with_data):
         """Test that calc_pnl_holding creates results DataFrame"""
         analyzer_with_data.calc_pnl_holding(hold_period=5, save_result=False)
@@ -151,6 +158,7 @@ class TestCalculatePnLHolding:
         assert analyzer_with_data.df_results_holding is not None
         assert isinstance(analyzer_with_data.df_results_holding, pl.DataFrame)
     
+    @pytest.mark.network
     def test_calc_pnl_holding_result_columns(self, analyzer_with_data):
         """Test that results have required columns"""
         analyzer_with_data.calc_pnl_holding(hold_period=5, save_result=False)
@@ -180,6 +188,7 @@ class TestCalculatePnLSL:
         with pytest.raises(ValueError, match="Run detect_acc"):
             analyzer.calc_pnl_sl(profit_target=0.05, stop_loss=0.03)
     
+    @pytest.mark.network
     def test_calc_pnl_sl_invalid_profit_target(self, analyzer_with_data):
         """Test calc_pnl_sl with invalid profit target"""
         with pytest.raises(ValueError, match="profit_target must be between"):
@@ -188,6 +197,7 @@ class TestCalculatePnLSL:
         with pytest.raises(ValueError, match="profit_target must be between"):
             analyzer_with_data.calc_pnl_sl(profit_target=1.5, stop_loss=0.03)
     
+    @pytest.mark.network
     def test_calc_pnl_sl_invalid_stop_loss(self, analyzer_with_data):
         """Test calc_pnl_sl with invalid stop loss"""
         with pytest.raises(ValueError, match="stop_loss must be between"):
@@ -196,6 +206,7 @@ class TestCalculatePnLSL:
         with pytest.raises(ValueError, match="stop_loss must be between"):
             analyzer_with_data.calc_pnl_sl(profit_target=0.05, stop_loss=1.5)
     
+    @pytest.mark.network
     def test_calc_pnl_sl_creates_results(self, analyzer_with_data):
         """Test that calc_pnl_sl creates results DataFrame"""
         analyzer_with_data.calc_pnl_sl(
@@ -207,6 +218,7 @@ class TestCalculatePnLSL:
         assert analyzer_with_data.df_results_sl is not None
         assert isinstance(analyzer_with_data.df_results_sl, pl.DataFrame)
     
+    @pytest.mark.network
     def test_calc_pnl_sl_result_columns(self, analyzer_with_data):
         """Test that results have required columns"""
         analyzer_with_data.calc_pnl_sl(
@@ -236,6 +248,7 @@ class TestSummaryMethods:
         analyzer.calc_pnl_sl(profit_target=0.05, stop_loss=0.03, save_result=False)
         return analyzer
     
+    @pytest.mark.network
     def test_summary_holding_with_results(self, analyzer_with_results, capsys):
         """Test summary_holding prints output"""
         analyzer_with_results.summary_holding()
@@ -243,6 +256,7 @@ class TestSummaryMethods:
         assert "STRATEGY 1" in captured.out
         assert "Total Trades" in captured.out
     
+    @pytest.mark.network
     def test_summary_sl_with_results(self, analyzer_with_results, capsys):
         """Test summary_sl prints output"""
         analyzer_with_results.summary_sl()
@@ -250,6 +264,7 @@ class TestSummaryMethods:
         assert "STRATEGY 2" in captured.out
         assert "Take Profit" in captured.out
     
+    @pytest.mark.network
     def test_summary_without_results(self, capsys):
         """Test summary methods without results"""
         analyzer = StockAnalyzerOBV("AAPL")

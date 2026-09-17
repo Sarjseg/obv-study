@@ -24,5 +24,12 @@ dev = [
 [tool.ruff]
 line-length = 120
 
+[tool.ruff.lint.per-file-ignores]
+# Notebooks bootstrap sys.path in their first cell before importing the project.
+"*.ipynb" = ["E402"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = [
+    "network: test downloads live data from Yahoo Finance (needs internet)",
+]

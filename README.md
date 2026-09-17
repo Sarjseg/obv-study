@@ -2,7 +2,7 @@
 
 ![Python](https://img.shields.io/badge/python-3.12+-blue.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
-![Tests](https://img.shields.io/badge/tests-passing-brightgreen.svg)
+[![CI](https://github.com/Sarjseg/obv-study/actions/workflows/ci.yml/badge.svg)](https://github.com/Sarjseg/obv-study/actions/workflows/ci.yml)
 
 A study for trading strategies based on the **On-Balance Volume (OBV)** indicator. This project detects accumulation and distribution patterns in stock data and evaluates trading performance using multiple strategies. We focus on buying just on accumulation points, as distribution could be a arbitrary buy or liquidity needs, while accumulation could be understood as a big player staking on that ticker.
 
@@ -19,7 +19,6 @@ This tool analyzes stock price movements and volume data to identify potential t
 - **OBV-based accumulation/distribution detection**
 - **Interactive visualizations** with Plotly
 - **Two backtesting strategies** with customizable parameters
-- **Overlapping trade prevention** — signals that arrive while a previous position is still open are skipped, avoiding inflated trade counts and unrealistic capital requirements
 - **Richer summary metrics** — win rate, cumulative return, max drawdown, Sharpe-like ratio, median return, and average holding period (SL strategy)
 - **Input validation** for strategy parameters (hold period, profit target, stop loss, window size)
 - **Command-line interface** for easy execution
@@ -80,7 +79,7 @@ DOWNLOAD_PROGRESS = False
 
 # OBV settings
 DEFAULT_WINDOW_SIZE = 20
-VOLUME_THRESHOLD_MULTIPLIER = 2.0
+VOLUME_THRESHOLD_MULTIPLIER = 2.5
 
 # Strategy parameters
 HOLDING_STRATEGY = {
@@ -88,8 +87,8 @@ HOLDING_STRATEGY = {
 }
 
 SL_TP_STRATEGY = {
-    "default_profit_target": 0.12,
-    "default_stop_loss": 0.08
+    "default_profit_target": 0.15,
+    "default_stop_loss": 0.07
 }
 ```
 
@@ -122,7 +121,7 @@ Both strategies produce detailed summaries with the following metrics:
 
 | Metric | Description |
 |--------|-------------|
-| **Total Trades** | Number of trades executed (after filtering overlapping signals) |
+| **Total Trades** | Number of trades executed (one per accumulation signal) |
 | **Win Rate** | Percentage of trades with positive return |
 | **Mean PnL per unit** | Average profit/loss per share |
 | **Mean Rate of Return** | Average percentage return across trades |
@@ -142,13 +141,13 @@ Both strategies produce detailed summaries with the following metrics:
 ### Accumulation Signal
 Detected when:
 - Price is rising
-- Volume is above 2x average
+- Volume is above 2.5x its 20-day average
 - OBV is increasing
 
 ### Distribution Signal
 Detected when:
 - Price is falling
-- Volume is above 2x average
+- Volume is above 2.5x its 20-day average
 - OBV is not increasing
 
 ## CLI Options
@@ -162,15 +161,32 @@ Required:
 Optional:
   -p, --period         Time period (1d, 1mo, 1y, 2y, etc.) [default: 1y]
   -w, --window         Window size for rolling mean [default: 20]
-  --volume-threshold   Volume threshold multiplier [default: 2.0]
+  --volume-threshold   Volume threshold multiplier [default: 2.5]
   -s, --strategy       Strategy to run: holding, sl, both [default: both]
   --hold-period        Days to hold position [default: 30]
-  --profit-target      Profit target as decimal [default: 0.12]
-  --stop-loss          Stop loss as decimal [default: 0.08]
-  --buy-on-detection   Buy on detection day (default: False)
+  --profit-target      Profit target as decimal [default: 0.15]
+  --stop-loss          Stop loss as decimal [default: 0.07]
+  --buy-on-detection   Buy on the detection day instead of the next day
+                       (use --no-buy-on-detection to force next-day entry)
   --no-plot            Skip generating plots
   --no-save            Don't save results to files
 ```
+
+## Backtest Assumptions
+
+The results are a study, not a live-trading simulation. What the backtest does and does not model:
+
+- **Entries are not de-duplicated.** Every accumulation signal opens a position, including
+  signals that fire while an earlier position is still open. Trade counts and cumulative
+  return therefore assume unlimited capital and can overlap in time.
+- **Entry timing** is the close of the day *after* detection by default
+  (`BUY_ON_DETECTION_DAY = False`); pass `--buy-on-detection` to enter on the signal day itself.
+- **Exits are evaluated on closing prices only.** The stop-loss / take-profit strategy checks
+  levels once per day at the close, so intraday breaches of a level are not captured and the
+  realised exit price may differ from the level.
+- **No transaction costs, spread, slippage, or taxes** are applied.
+- **Open positions at the end of the data** are closed at the last available close and
+  reported with reason `End of data`.
 
 ## Disclaimer
 

@@ -72,7 +72,7 @@ Examples:
 
     parser.add_argument(
         '--volume-threshold',
-        type=int,
+        type=float,
         default=VOLUME_THRESHOLD_MULTIPLIER,
         help=f'Volume threshold multiplier for accumulation/distribution calculations (default: {VOLUME_THRESHOLD_MULTIPLIER})'
     )
@@ -89,9 +89,10 @@ Examples:
     # Strategy parameters
     parser.add_argument(
         '--buy-on-detection',
-        type=bool,
+        action=argparse.BooleanOptionalAction,
         default=BUY_ON_DETECTION_DAY,
-        help='Buy on detection day (default: buy next day)'
+        help='Buy on the detection day instead of the next day '
+             f'(default: {BUY_ON_DETECTION_DAY})'
     )
     
     # Holding strategy parameters
@@ -144,7 +145,7 @@ def main():
         logger.info(f"Initializing analyzer for {args.ticker}")
         analyzer = StockAnalyzerOBV(args.ticker)
         
-        print(f"Downloading data for {args.ticker} (period: {args.period}, , window: {args.window}))")
+        print(f"Downloading data for {args.ticker} (period: {args.period}, window: {args.window})")
         analyzer.detect_acc(period=args.period, window_size=args.window, volume_threshold_multiplier=args.volume_threshold)
         
         if analyzer.df_data is None or analyzer.df_data.is_empty():

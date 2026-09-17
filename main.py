@@ -56,7 +56,7 @@ def main(TICKER : None | str):
         print(f"Initializing analyzer for {TICKER}...\n")
         analyzer = StockAnalyzerOBV(TICKER)
         
-        print(f"Downloading data for {TICKER} (period: {PERIOD}, , window: {WINDOW_SIZE}))")
+        print(f"Downloading data for {TICKER} (period: {PERIOD}, window: {WINDOW_SIZE})")
         analyzer.detect_acc(period=PERIOD, window_size=WINDOW_SIZE, volume_threshold_multiplier=VOLUME_THRESHOLD)
         
         if analyzer.df_data is None or analyzer.df_data.is_empty():
