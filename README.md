@@ -4,7 +4,9 @@
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 [![CI](https://github.com/Sarjseg/obv-study/actions/workflows/ci.yml/badge.svg)](https://github.com/Sarjseg/obv-study/actions/workflows/ci.yml)
 
-A study for trading strategies based on the **On-Balance Volume (OBV)** indicator. This project detects accumulation and distribution patterns in stock data and evaluates trading performance using multiple strategies. We focus on buying just on accumulation points, as distribution could be a arbitrary buy or liquidity needs, while accumulation could be understood as a big player staking on that ticker.
+A study of trading strategies based on the **On-Balance Volume (OBV)** indicator. The project detects accumulation and distribution days in stock data and backtests entries on them with two exit strategies.
+
+Only **accumulation** days are traded. A high-volume selling day (distribution) can have many unrelated causes, such as a fund rebalancing or an investor needing liquidity. A high-volume buying day (accumulation) is more likely to reflect a large player deliberately building a position in the ticker.
 
 ## Project Overview
 
@@ -19,7 +21,8 @@ This tool analyzes stock price movements and volume data to identify potential t
 - **OBV-based accumulation/distribution detection**
 - **Interactive visualizations** with Plotly
 - **Two backtesting strategies** with customizable parameters
-- **Richer summary metrics** — win rate, cumulative return, max drawdown, Sharpe-like ratio, median return, and average holding period (SL strategy)
+- **Summary metrics**: win rate, cumulative return, worst trade, Sharpe-like ratio, median return, and average holding period (SL strategy)
+- **Watchlist screener** to find tickers with a recent accumulation day
 - **Input validation** for strategy parameters (hold period, profit target, stop loss, window size)
 - **Command-line interface** for easy execution
 - **Detailed logging** for debugging and analysis
@@ -59,13 +62,41 @@ uv run python main_cli.py GOOGL --strategy sl --profit-target 0.08 --stop-loss 0
 uv run python main_cli.py AAPL --period 2y --hold-period 45 --no-plot
 ```
 
-### Ticker screening (notebook)
+### Notebooks
 
-`notebooks/notebook_ticker_search.ipynb` screens a watchlist for recent OBV accumulation
-using `src/screener.py` (`screen_obv`). Launch JupyterLab with:
+Launch JupyterLab with `uv run jupyter lab` and open any notebook in `notebooks/`:
 
-```bash
-uv run jupyter lab
+| Notebook | What it does |
+|----------|--------------|
+| `notebook_example.ipynb` | End-to-end walkthrough of `StockAnalyzerOBV`: detection, plot, both backtests |
+| `notebook_ticker_search.ipynb` | Screens US / EU / Spanish watchlists for a recent accumulation day (`src/screener.py`) |
+| `notebook_index_analysis.ipynb` | Side study: correlation and standardized prices of a set of index funds |
+
+The screener can also be used directly:
+
+```python
+from src.screener import screen_obv
+
+tickers, df_acc = screen_obv(["AAPL", "MSFT", "NVDA"], days_back=3)
+```
+
+## Project Structure
+
+```
+obv-study/
+├── config.py              # All default parameters (periods, thresholds, strategy, plot, logging)
+├── main.py                # Interactive entry point (prompts for a ticker)
+├── main_cli.py            # Command-line entry point
+├── src/
+│   ├── obva.py            # StockAnalyzerOBV: download, signals, backtests, summaries, plot
+│   ├── screener.py        # screen_obv(): multi-ticker accumulation screen
+│   └── utils.py           # Logging setup, decorators, ticker validation
+├── notebooks/             # Worked examples and screening
+├── tests/
+│   ├── test_obva_offline.py  # Deterministic tests on synthetic prices (run in CI)
+│   └── test_obva.py          # Integration tests against live Yahoo Finance data
+├── results/               # Generated Excel / HTML output (git-ignored)
+└── logs/                  # Debug logs (git-ignored)
 ```
 
 ## Configuration
@@ -127,9 +158,9 @@ Both strategies produce detailed summaries with the following metrics:
 | **Mean Rate of Return** | Average percentage return across trades |
 | **Median Rate of Return** | Median return (more robust to outliers than mean) |
 | **Total Cumulative Return** | Sum of all trade returns |
-| **Max Drawdown** | Worst single-trade return |
+| **Worst Trade** | Worst single-trade return (not an equity-curve drawdown) |
 | **Sharpe-like Ratio** | Mean return divided by standard deviation of returns |
-| **Average Holding Period** | Mean days held per trade (SL strategy only) |
+| **Average Holding Period** | Mean calendar days held per trade (SL strategy only) |
 
 ## Understanding OBV, Accumulation and Distribution
 
@@ -139,16 +170,18 @@ Both strategies produce detailed summaries with the following metrics:
 - **OBV decreases**  → Bearish signal
 
 ### Accumulation Signal
-Detected when:
-- Price is rising
-- Volume is above 2.5x its 20-day average
+Detected on a day when:
+- Price closes higher than the previous day
+- Volume is above 2.5x its 20-day average (`VOLUME_THRESHOLD_MULTIPLIER`, `DEFAULT_WINDOW_SIZE`)
 - OBV is increasing
 
 ### Distribution Signal
-Detected when:
-- Price is falling
+Detected on a day when:
+- Price closes lower than the previous day
 - Volume is above 2.5x its 20-day average
 - OBV is not increasing
+
+Distribution days are computed and can be plotted (`plot_data(dist_show=True)`), but they are not traded.
 
 ## CLI Options
 
@@ -187,6 +220,16 @@ The results are a study, not a live-trading simulation. What the backtest does a
 - **No transaction costs, spread, slippage, or taxes** are applied.
 - **Open positions at the end of the data** are closed at the last available close and
   reported with reason `End of data`.
+
+## Development
+
+```bash
+uv run pytest -m "not network"   # fast, offline, deterministic (what CI runs)
+uv run pytest                    # full suite, includes live Yahoo Finance tests
+uv run ruff check .              # lint
+```
+
+Every push and pull request to `main` runs lint and the offline tests on GitHub Actions.
 
 ## Disclaimer
 

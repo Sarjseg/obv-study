@@ -16,13 +16,25 @@ sys.path.append(config_path)
 from config import (  # noqa: E402
     DEFAULT_PERIOD, DEFAULT_WINDOW_SIZE, VOLUME_THRESHOLD_MULTIPLIER,
     TREND_MA_WINDOW, PLOT_CONFIG, AUTO_ADJUST, MULTI_LEVEL_INDEX,
-    DOWNLOAD_PROGRESS, BUY_ON_DETECTION_DAY, RESULTS_DIR
+    DOWNLOAD_PROGRESS, BUY_ON_DETECTION_DAY, RESULTS_DIR, BASE_DIR
 )
 from src.utils import get_logger, log_execution_time, log_method_call  # noqa: E402
 
 logger = get_logger(__name__)
 
+
+def _display_path(path: str | Path) -> str:
+    """Return ``path`` relative to the project root when possible (keeps logs free of local paths)."""
+    path = Path(path).resolve()
+    try:
+        return str(path.relative_to(Path(BASE_DIR).resolve()))
+    except ValueError:
+        return str(path)
+
+
 class StockAnalyzerOBV:
+    """Detect OBV accumulation/distribution days for one ticker and backtest entries on accumulation."""
+
     def __init__(self, ticker: str):
         if not ticker or not isinstance(ticker, str):
             raise ValueError("Ticker must be a non-empty string")
@@ -35,6 +47,7 @@ class StockAnalyzerOBV:
         self.hold_period: int | None = None
         self.profit_target: float | None = None
         self.stop_loss: float | None = None
+        self.trend_ma_window: int = TREND_MA_WINDOW
 
         logger.info(f"Initialized StockAnalyzerOBV for ticker: {self.ticker}")
 
@@ -45,13 +58,21 @@ class StockAnalyzerOBV:
         Download data from ticker and calculate different indicators, specifically accumulation and distribution
 
         Args:
-            period (str): period time for stock data (e.g., '1y', '6mo').
-            window_size (int): windows size for calculating the rolling mean
+            period (str): period of stock data to download (e.g., '1y', '6mo').
+            window_size (int): window size for the rolling mean of volume.
+            volume_threshold_multiplier (float): volume must exceed this multiple of its rolling mean.
+            trend_ma_window (int): window size of the price moving average shown on the plot.
         Returns:
             None
         """
         if window_size <= 0:
             raise ValueError("window_size must be positive")
+
+        if trend_ma_window <= 0:
+            raise ValueError("trend_ma_window must be positive")
+
+        if volume_threshold_multiplier <= 0:
+            raise ValueError("volume_threshold_multiplier must be positive")
 
         try:
 
@@ -65,7 +86,8 @@ class StockAnalyzerOBV:
 
             logger.debug(f"Downloaded {len(data)} rows of data")
 
-            data=pl.DataFrame(data)
+            # daily bars: keep Date as a plain date (cleaner tables / Excel than midnight datetimes)
+            data = pl.DataFrame(data).with_columns(pl.col("Date").cast(pl.Date))
             data = data.with_columns(
                 ticker = pl.lit(self.ticker),
                 mean_volume=pl.col("Volume").rolling_mean(window_size=window_size)
@@ -91,7 +113,7 @@ class StockAnalyzerOBV:
                 (pl.col("OBV") <= pl.col("OBV").shift(1)).alias("obv_not_up")
             ])
 
-            # Fix #5: fill_null BEFORE computing accumulation/distribution
+            # fill nulls (first row / warm-up window) BEFORE combining the conditions
             data = data.with_columns(
                 pl.col('volume_up').fill_null(False),
                 pl.col('price_up').fill_null(False),
@@ -119,6 +141,7 @@ class StockAnalyzerOBV:
             )
 
             self.df_data = data
+            self.trend_ma_window = trend_ma_window
             self.df_acc = self.df_data.filter((pl.col('accumulation') == 1))
             self.df_dist =  self.df_data.filter((pl.col('distribution') == 1))
 
@@ -138,7 +161,7 @@ class StockAnalyzerOBV:
         rows=2, cols=1,
         shared_xaxes=True,
         vertical_spacing=0.1,
-        subplot_titles=(f'Accumulation analysis for {self.ticker}', 'Volumen and OBV'),
+        subplot_titles=(f'Accumulation analysis for {self.ticker}', 'Volume and OBV'),
             specs=[[{"secondary_y": False}], [{"secondary_y": True}]]
         )
 
@@ -155,7 +178,7 @@ class StockAnalyzerOBV:
             fig.add_trace(
                 go.Scatter(
                     x=self.df_data['Date'], y=self.df_data['trend_ma'],
-                    mode='lines', name=f'SMA {TREND_MA_WINDOW}',
+                    mode='lines', name=f'SMA {self.trend_ma_window}',
                     line=dict(color=colors["trend_ma"], dash='dash', width=1.5)
                 ), row=1, col=1
             )
@@ -184,7 +207,7 @@ class StockAnalyzerOBV:
         fig.add_trace(
             go.Bar(
                 x=self.df_data['Date'], y=self.df_data['Volume'],
-                name='Volumen', marker_color=colors["volume"]
+                name='Volume', marker_color=colors["volume"]
             ), row=2, col=1
         )
 
@@ -213,17 +236,20 @@ class StockAnalyzerOBV:
 
     @log_method_call
     def plot_data(
-            self, acc_show : bool = True, dist_show : bool = True, save_html : bool = True,
+            self, acc_show : bool = PLOT_CONFIG["show_accumulation"],
+            dist_show : bool = PLOT_CONFIG["show_distribution"],
+            save_html : bool = PLOT_CONFIG["save_html"],
             output_dir : str = RESULTS_DIR, filename_prefix : str = 'plot_obv'
             ) -> None:
         """
         Plot price and accumulation, and plot volume and OBV. Write a html with both plots in one.
 
         Args:
-            acc_show (bool): boolean to show accumulation or not at the plot
-            dist_show (bool): boolean to show distribution or not at the plot
-            save_html (bool): boolean to save the plot in a html or not
-            filename (str): filename of HTML to save
+            acc_show (bool): show accumulation markers on the price plot
+            dist_show (bool): show distribution markers on the price plot
+            save_html (bool): save the figure as ``<output_dir>/<filename_prefix>_<TICKER>.html``
+            output_dir (str): folder for the HTML file
+            filename_prefix (str): prefix of the HTML file name
 
         Returns:
             None
@@ -242,7 +268,7 @@ class StockAnalyzerOBV:
             output_path.mkdir(exist_ok=True)
             filename = os.path.join(output_path, f'{filename_prefix}_{self.ticker}.html')
             fig.write_html(filename)
-            logger.info(f"Plot saved to {output_path}")
+            logger.info(f"Plot saved to {_display_path(filename)}")
 
         return None
 
@@ -268,9 +294,9 @@ class StockAnalyzerOBV:
         Calculate PnL based on a holding time strategy
 
         Args:
-            save_result (bool): bool if saving results or not in excel file
-            hold_period (int): number of holding days
-            bool_detect_buy (bool): bool if buying in the day of detection or tomorrow
+            hold_period (int): number of trading days to hold each position
+            bool_detect_buy (bool): True = buy at the close of the detection day, False = next day's close
+            save_result (bool): save the trades to ``<output_dir>/<filename_prefix>_<TICKER>.xlsx``
 
         Returns:
             None
@@ -286,7 +312,6 @@ class StockAnalyzerOBV:
 
         # Strategy 1: Hold time
         pnl_holding = []
-        # last_sell_index = -1
 
         for row in self.df_acc.to_dicts():
             date_detection = row['Date']
@@ -295,12 +320,8 @@ class StockAnalyzerOBV:
             index_entry = date_index_map.get(date_detection, -1) + int(not bool_detect_buy)
 
             if index_entry >= len(df_dict):
-                print("Accumulation detected for tomorrow, not shown today")
+                logger.warning(f"Signal on {date_detection} is on the last bar: no next-day entry available yet")
                 continue
-
-            # # Skip if overlapping with previous trade
-            # if index_entry <= last_sell_index:
-            #     continue
 
             date_buy = df_dict[index_entry]['Date']
             price_buy = df_dict[index_entry]['Close']
@@ -316,7 +337,6 @@ class StockAnalyzerOBV:
                 date_sell = df_dict[index_sell]['Date']
                 price_sell = df_dict[index_sell]['Close']
 
-            # last_sell_index = index_sell
 
             pnl_pu = (price_sell - price_buy)
             rate_return = pnl_pu / price_buy * 100
@@ -336,7 +356,7 @@ class StockAnalyzerOBV:
             output_path.mkdir(exist_ok=True)
             filename = os.path.join(output_path, f'{filename_prefix}_{self.ticker}.xlsx')
             self.df_results_holding.write_excel(filename)
-            logger.info(f"Holding strategy results saved to {output_path}")
+            logger.info(f"Holding strategy results saved to {_display_path(filename)}")
 
         return None
 
@@ -350,9 +370,10 @@ class StockAnalyzerOBV:
         Calculate PnL based on a stop loss strategy
 
         Args:
-            profit_target (float): percentatge of desired earning at max
-            stop_loss (float): percentatge of desired loss at max
-            bool_detect_buy (bool): bool if buying in the day of detection or tomorrow
+            profit_target (float): take-profit level as a decimal (0.15 = +15%)
+            stop_loss (float): stop-loss level as a decimal (0.07 = -7%)
+            bool_detect_buy (bool): True = buy at the close of the detection day, False = next day's close
+            save_result (bool): save the trades to ``<output_dir>/<filename_prefix>_<TICKER>.xlsx``
 
         Returns:
             None
@@ -370,7 +391,6 @@ class StockAnalyzerOBV:
         df_dict = self.df_data.to_dicts()
         date_index_map = self._build_date_index_map(df_dict)
         pnl_sl= []
-        # last_sell_index = -1
 
         for row in self.df_acc.to_dicts():
             date_detection = row['Date']
@@ -379,16 +399,24 @@ class StockAnalyzerOBV:
             index_entry = date_index_map.get(date_detection, -1) + int(not bool_detect_buy)
 
             if index_entry >= len(df_dict):
-                print("Accumulation detected for tomorrow, not shown today")
+                logger.warning(f"Signal on {date_detection} is on the last bar: no next-day entry available yet")
                 continue
-
-            # # Skip if overlapping with previous trade
-            # if index_entry <= last_sell_index:
-            #     continue
 
             date_buy = df_dict[index_entry]['Date']
             price_buy = df_dict[index_entry]['Close']
 
+            # entry on the last bar: nothing to evaluate yet, close it flat (same as the holding strategy)
+            if index_entry == len(df_dict) - 1:
+                pnl_sl.append({
+                    'date_entry': date_buy,
+                    'price_buy': price_buy,
+                    'date_sell': date_buy,
+                    'price_sell': price_buy,
+                    'reason': 'End of data',
+                    'PnL_pu': 0.0,
+                    'rate_return': 0.0
+                })
+                continue
 
             for i in range(index_entry + 1, len(df_dict)):
                 price_i = df_dict[i]['Close']
@@ -404,7 +432,6 @@ class StockAnalyzerOBV:
                     reason = 'Stop Loss'
 
                 if reason is not None:
-                    # last_sell_index = i
                     pnl_sl.append({
                         'date_entry': date_buy,
                         'price_buy': price_buy,
@@ -418,7 +445,6 @@ class StockAnalyzerOBV:
 
                 # If we arrive to the end of data
                 if i == len(df_dict) - 1:
-                    # last_sell_index = i
                     pnl_pu = (price_i - price_buy)
                     rate_return = pnl_pu / price_buy * 100
                     pnl_sl.append({
@@ -439,7 +465,7 @@ class StockAnalyzerOBV:
             output_path.mkdir(exist_ok=True)
             filename = os.path.join(output_path, f'{filename_prefix}_{self.ticker}.xlsx')
             self.df_results_sl.write_excel(filename)
-            logger.info(f"Stop Loss strategy results saved to {output_path}")
+            logger.info(f"Stop Loss strategy results saved to {_display_path(filename)}")
 
         return None
 
@@ -454,8 +480,8 @@ class StockAnalyzerOBV:
         median_rr = returns.median()
         total_cumulative_return = returns.sum()
 
-        # Max drawdown across trades (worst single trade return)
-        max_drawdown = returns.min()
+        # worst single-trade return (not an equity-curve drawdown)
+        worst_trade = returns.min()
 
         # Sharpe-like ratio: mean / std
         std_rr = returns.std()
@@ -469,7 +495,7 @@ class StockAnalyzerOBV:
             'mean_rr': mean_rr,
             'median_rr': median_rr,
             'total_cumulative_return': total_cumulative_return,
-            'max_drawdown': max_drawdown,
+            'worst_trade': worst_trade,
             'sharpe': sharpe,
         }
 
@@ -492,7 +518,7 @@ class StockAnalyzerOBV:
         print(f"Mean Rate of Return: {m['mean_rr']:.2f}%")
         print(f"Median Rate of Return: {m['median_rr']:.2f}%")
         print(f"Total Cumulative Return: {m['total_cumulative_return']:.2f}%")
-        print(f"Max Drawdown: {m['max_drawdown']:.2f}%")
+        print(f"Worst Trade: {m['worst_trade']:.2f}%")
         print(f"Sharpe-like Ratio: {m['sharpe']:.2f}")
         print(f"Number of Successes: {m['wins']} of {m['total_trades']}")
         print("Details:")
@@ -534,7 +560,7 @@ class StockAnalyzerOBV:
         print(f"Mean Rate of Return: {m['mean_rr']:.2f}%")
         print(f"Median Rate of Return: {m['median_rr']:.2f}%")
         print(f"Total Cumulative Return: {m['total_cumulative_return']:.2f}%")
-        print(f"Max Drawdown: {m['max_drawdown']:.2f}%")
+        print(f"Worst Trade: {m['worst_trade']:.2f}%")
         print(f"Sharpe-like Ratio: {m['sharpe']:.2f}")
         if avg_hold is not None:
             print(f"Average Holding Period: {avg_hold:.1f} days")

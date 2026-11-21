@@ -45,8 +45,7 @@ PLOT_CONFIG = {
     "height": 600,
     "show_accumulation": True,
     "show_distribution": False,
-    "save_html": True,
-    "default_filename": "obv_analysis_{ticker}.html",
+    "save_html": True,  # HTML is written to results/plot_obv_<TICKER>.html
     "color_scheme": {
         "price": "blue",
         "accumulation": "green",
@@ -106,11 +105,15 @@ def validate_config() -> bool:
     if TREND_MA_WINDOW <= 0:
         errors.append("TREND_MA_WINDOW must be positive")
 
-    if not (0 <= SL_TP_STRATEGY["default_profit_target"] <= 1):
-        errors.append("default_profit_target must be between 0 and 1")
+    if HOLDING_STRATEGY["default_hold_period"] <= 0:
+        errors.append("default_hold_period must be positive")
 
-    if not (0 <= SL_TP_STRATEGY["default_stop_loss"] <= 1):
-        errors.append("default_stop_loss must be between 0 and 1")
+    # same bounds that StockAnalyzerOBV.calc_pnl_sl() enforces
+    if not (0 < SL_TP_STRATEGY["default_profit_target"] <= 1):
+        errors.append("default_profit_target must be in (0, 1]")
+
+    if not (0 < SL_TP_STRATEGY["default_stop_loss"] <= 1):
+        errors.append("default_stop_loss must be in (0, 1]")
 
     if errors:
         print("Configuration errors:")

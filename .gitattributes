@@ -1,0 +1,9 @@
+# Normalize line endings in the repository (LF), whatever the contributor's OS
+* text=auto
+
+# Windows-only scripts keep CRLF
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Let GitHub collapse lockfile diffs
+uv.lock linguist-generated=true

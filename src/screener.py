@@ -11,9 +11,11 @@ yfinance download).
 from __future__ import annotations
 
 import sys
+import warnings
 import datetime as dt
 from pathlib import Path
 
+import pandas as pd
 import polars as pl
 import polars.selectors as cs
 import yfinance as yf
@@ -33,10 +35,14 @@ OBV_PERIOD = "3mo"
 # ── yfinance helpers ─────────────────────────────────────────────────────────
 def _parse_yf_download(list_tickers: list[str], period: str) -> pl.DataFrame:
     """Download several tickers and flatten the multi-index columns into a Polars frame."""
-    data = yf.download(
-        list_tickers, period=period, multi_level_index=False,
-        auto_adjust=True, progress=False, group_by="column",
-    ).reset_index()
+    # yfinance builds wide multi-ticker frames column by column, which makes pandas emit a
+    # harmless "DataFrame is highly fragmented" PerformanceWarning on reset_index()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", category=pd.errors.PerformanceWarning)
+        data = yf.download(
+            list_tickers, period=period, multi_level_index=False,
+            auto_adjust=True, progress=False, group_by="column",
+        ).reset_index()
     data = pl.from_pandas(data)
     data.columns = [
         x.replace("(", "").replace(")", "").replace("'", "").replace(",", "")
